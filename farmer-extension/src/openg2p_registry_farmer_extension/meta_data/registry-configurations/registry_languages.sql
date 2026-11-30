@@ -2525,7 +2525,8 @@ VALUES
           "National ID": "National ID",
           "Number of Child Members": "Number of Child Members",
           "hh_non_farming_members": "Household Non-Farming Members",
-          "farmer_health_tab": "Health Details"
+          "farmer_health_tab": "Health Details",
+          "STAFF_PORTAL": "Staff Portal"
         }'
     ) ON CONFLICT ("language_id") DO
 UPDATE
