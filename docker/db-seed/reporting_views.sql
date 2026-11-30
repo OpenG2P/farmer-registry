@@ -316,8 +316,14 @@ SELECT
     f.language_spoken,
     f.source_of_income,
     f.disabled,
-    f.disability_type,
-    f.disability_severity,
+    -- Disability is its own register, a child of the farmer (one row per
+    -- disability); these keep the view's columns with the farmer's first one.
+    (SELECT d.disability_domains FROM g2p_register_farmer_disability d
+      WHERE d.link_internal_record_id = f.internal_record_id
+      ORDER BY d.created_at LIMIT 1)          AS disability_type,
+    (SELECT d.disability_severity FROM g2p_register_farmer_disability d
+      WHERE d.link_internal_record_id = f.internal_record_id
+      ORDER BY d.created_at LIMIT 1)          AS disability_severity,
     f.has_personal_phone,
 
     -- birth_date is a DATE; estimated_age covers the records captured without one.

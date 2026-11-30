@@ -21,6 +21,7 @@ from register_read_helpers import (
     RegisterBrowseState,
     change_request_items,
     choose_internal_record_id,
+    extract_awe_request_id,
     extract_ordered_tab_ids,
     extract_version_dates,
     total_pages,
@@ -39,6 +40,19 @@ class RegisterUser(LocustUser):
 
     host = STAFF_API_BASE
 
+    # Shared across all RegisterUser greenlets in this process: how many
+    # currently-live users are sticky on each term, so on_start can join
+    # whichever term is least contended right now instead of picking blind.
+    # This is read-only, so many concurrent users piling on one hot term
+    # doesn't cause a race the way it does in the *_read_and_approve flows
+    # (nothing here writes or claims a resource another user could collide
+    # on) -- it's purely to keep search load spread out the way real staff
+    # traffic would be, rather than an artifact of everyone randomly
+    # clustering on the same few terms. True exclusivity isn't achievable
+    # here anyway once concurrent users outnumber len(SEARCH_TERMS), which a
+    # ramp-to-failure run is designed to do.
+    _term_usage_counts: dict[str, int] = {}
+
     def on_start(self):
         super().on_start()
         self.total_pages = None
@@ -47,8 +61,23 @@ class RegisterUser(LocustUser):
         # own searches stay on one term (mirrors a staff user repeatedly
         # searching similar things in one sitting). See
         # performance-testing/seeding/README.md "Search-text anchors".
-        self.search_text = random.choice(SEARCH_TERMS)
+        self.search_text = self._claim_least_used_term()
         print(f"\nDEBUG SEARCH_TERM anchored -> {self.search_text}\n")
+
+    def on_stop(self):
+        if self.search_text:
+            self._term_usage_counts[self.search_text] = max(
+                0, self._term_usage_counts.get(self.search_text, 0) - 1
+            )
+
+    def _claim_least_used_term(self) -> str:
+        if not SEARCH_TERMS:
+            return ""
+        min_count = min(self._term_usage_counts.get(term, 0) for term in SEARCH_TERMS)
+        least_used = [term for term in SEARCH_TERMS if self._term_usage_counts.get(term, 0) == min_count]
+        term = random.choice(least_used)
+        self._term_usage_counts[term] = self._term_usage_counts.get(term, 0) + 1
+        return term
 
     @tag("search", "register", "read")
     @task
@@ -109,9 +138,13 @@ class RegisterUser(LocustUser):
         self._get_change_request_documents(change_request_id)
         if section_id:
             self._get_section_ui_schema(register_state, section_id)
-        self._get_change_request(change_request_id)
-        self._check_change_request_sequence(change_request_id)
-        self._get_verifications_for_change_request(change_request_id)
+        change_request_response = self._get_change_request(change_request_id)
+        # self._check_change_request_sequence(change_request_id)
+
+        awe_request_id = extract_awe_request_id(safe_json(change_request_response))
+        if awe_request_id:
+            self._list_tasks_for_request(awe_request_id)
+
         self._get_deduplication_change_request_results(change_request_id)
         self._get_deduplication_register_results(change_request_id)
 
@@ -259,25 +292,25 @@ class RegisterUser(LocustUser):
     # ------------------------------------------------------------------
     # 4dd — check_change_request_sequence (g2p_register_change_request_controller)
     # ------------------------------------------------------------------
-    def _check_change_request_sequence(self, change_request_id: str):
-        payload = self.build_request(request_payload={"change_request_id": change_request_id})
-        return self._post(
-            STAFF_API_BASE,
-            "/change-requests/check_change_request_sequence",
-            payload,
-            name="check_change_request_sequence",
-        )
+    # def _check_change_request_sequence(self, change_request_id: str):
+    #     payload = self.build_request(request_payload={"change_request_id": change_request_id})
+    #     return self._post(
+    #         STAFF_API_BASE,
+    #         "/change-requests/check_change_request_sequence",
+    #         payload,
+    #         name="check_change_request_sequence",
+    #     )
 
     # ------------------------------------------------------------------
-    # 4de — get_verifications_for_change_request (g2p_register_change_request_controller)
+    # 4de — list_tasks_for_request (g2p_awe_proxy_controller)
     # ------------------------------------------------------------------
-    def _get_verifications_for_change_request(self, change_request_id: str):
-        payload = self.build_request(request_payload={"change_request_id": change_request_id})
+    def _list_tasks_for_request(self, awe_request_id: str):
+        payload = self.build_request(request_payload={"request_id": awe_request_id})
         return self._post(
             STAFF_API_BASE,
-            "/change-requests/get_verifications_for_change_request",
+            "/awe/list_tasks_for_request",
             payload,
-            name="get_verifications_for_change_request",
+            name="list_tasks_for_request",
         )
 
     # ------------------------------------------------------------------

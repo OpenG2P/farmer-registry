@@ -398,7 +398,7 @@ def main():
         "registration_date", "search_text",
         "first_name", "last_name", "gender", "birth_date", "marital_status",
         "occupation", "education_level", "estimated_age", "has_personal_phone",
-        "disabled", "disability_type", "disability_severity", "source_of_income",
+        "disabled", "source_of_income",
         "language_spoken", "latitude", "longitude", "country_code",
         "geo_lowest_level_value_id", "geo_code_hierarchy_json", "main_crops"])
     lands = Copier(conn, "g2p_register_lands", [
@@ -425,6 +425,11 @@ def main():
         "last_approved_by", "is_primary_cooperative_member",
         "primary_cooperative_name", "is_cooperative_union_member",
         "cooperative_union_name", "is_farmer_cluster_member", "farmer_cluster_role"])
+    # Disability is its own register, a child of the farmer (one row per disability).
+    disab = Copier(conn, "g2p_register_farmer_disability", [
+        "internal_record_id", "link_internal_record_id",
+        "record_status", "created_at", "created_by", "last_approved_at",
+        "last_approved_by", "disability_domains", "disability_severity"])
     scores = Copier(conn, "g2p_register_scores", [
         "internal_record_id", "link_internal_record_id", "register_id",
         "score_definition_id", "triggered_by_cr_id",
@@ -469,12 +474,16 @@ def main():
             weighted(rng, MARITAL), "Farmer", weighted(rng, EDUCATION),
             None if has_dob else age,
             rng.random() < 0.58, disabled,
-            weighted(rng, DISABILITY_TYPE) if disabled else None,
-            weighted(rng, DISABILITY_SEV) if disabled else None,
             weighted(rng, INCOME), rng.choice(["am", "om", "ti", "so"]),
             f"{8.0 + rng.random() * 6:.5f}", f"{35.0 + rng.random() * 8:.5f}",
             "ET", leaf_id, hierarchy, json.dumps(main_crops),
         ])
+        if disabled:
+            disab.add([
+                rid(rng), fid, "ACTIVE",
+                created.isoformat(sep=" "), SEEDER, created.isoformat(sep=" "), SEEDER,
+                weighted(rng, DISABILITY_TYPE), weighted(rng, DISABILITY_SEV),
+            ])
 
         # Sub-table functional ids are SEQUENTIAL, not a truncated uuid.
         # The old `f"<prefix>-{id[:8]}"` kept only 8 hex chars: ~4.3e9 values, so by the
@@ -530,7 +539,7 @@ def main():
         if (i + 1) % 25_000 == 0:
             log(f"  {i + 1:,}/{args.farmers:,} farmers")
 
-    for c in (farmers, lands, stock, inputs, member, scores):
+    for c in (farmers, lands, stock, inputs, member, disab, scores):
         c.flush()
     conn.commit()
 

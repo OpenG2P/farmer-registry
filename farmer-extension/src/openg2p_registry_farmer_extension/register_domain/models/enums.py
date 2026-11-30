@@ -46,6 +46,12 @@ class LandSizeUnitEnum(StrEnum):
     SQUARE_YARD = "SQUARE_YARD"
 
 
+class SoilFertilityEnum(StrEnum):
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+
+
 class CurrentLandUseEnum(StrEnum):
     AGRICULTURAL = "AGRICULTURAL"
     RESIDENTIAL = "RESIDENTIAL"
@@ -68,6 +74,12 @@ class LivestockSystemEnum(StrEnum):
     MIXED = "MIXED"
     INDUSTRIAL = "INDUSTRIAL"
 
+# HouseholdRegistrationInputEnum
+class HouseholdRegistrationStatusEnum(StrEnum):
+    ALREADY_REGISTERED = "ALREADY_REGISTERED"
+    NOT_REGISTERED = "NOT_REGISTERED"
+    NOT_REQUIRED = "NOT_REQUIRED"
+
 
 class FarmerClusterRoleEnum(StrEnum):
     LEAD = "LEAD"
@@ -89,6 +101,14 @@ class EducationalLevelEnum(StrEnum):
     SECONDARY = "SECONDARY"
     TERTIARY = "TERTIARY"
     HIGHER_EDUCATION = "HIGHER_EDUCATION"
+
+
+class RidStatusEnum(StrEnum):
+    PENDING = "PENDING"
+    SUCCESS_PROCESSED = "SUCCESS_PROCESSED"
+    FAIL_FAILED = "FAIL_FAILED"
+    FAIL_REJECTED = "FAIL_REJECTED"
+    FAIL_PROCESSED_NO_DATA = "FAIL_PROCESSED_NO_DATA"
 
 
 class RelationshipToTheHeadEnum(StrEnum):

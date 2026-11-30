@@ -7,12 +7,14 @@ from locust import tag, task
 from shared.base_user import LocustUser
 from shared.config import (
     CR_FIELD_BY_SECTION,
+    CR_SEARCH_TERM_HITS,
     DOCUMENT_UPLOAD_BUCKET,
     REGISTER_FARMER,
     SEARCH_PAGE_SIZE,
     SEARCH_TERMS,
     STAFF_API_BASE,
 )
+from shared.term_pool import claim_create_term
 from shared.document_helpers import build_document_attachments, build_document_upload_files, extract_document_ids
 from shared.response_utils import safe_json
 from shared.slo_shape import SLOStepRampShape
@@ -28,8 +30,8 @@ from cr_create_helpers import (
     old_field_value,
     response_error_code,
     response_status,
+    section_ui_schema_from_tab_sections,
     static_enum_options,
-    total_pages,
 )
 
 
@@ -41,34 +43,54 @@ class CrCreateRampShape(SLOStepRampShape):
 class CrCreateUser(LocustUser):
     """Creates change requests against Farmer register records.
 
-    Search a random page -> pick a record -> for every tab, pick one
-    configured section (CR_FIELD_BY_SECTION) -> modify that section's one
-    known field -> route to the core or non-core change-request endpoint
-    based on is_core_section.
+    Search once the same way register_read does (sticky term, one call,
+    random page) -> pick a record -> for every tab, pick one configured
+    section (CR_FIELD_BY_SECTION) -> modify that section's one known field
+    -> route to the core or non-core change-request endpoint based on
+    is_core_section.
     """
 
     host = STAFF_API_BASE
 
+    # Live users sticky on each register-search term. Same spread as
+    # register_read: claimed once per session, released in on_stop.
+    _term_usage_counts: dict[str, int] = {}
+    # Embed anchors written into new field values, capped so one term
+    # does not collect >2k new CRs. Not the register search term.
+    _embed_counts: dict[str, int] = {}
+
     def on_start(self):
         super().on_start()
-        # Sticky per user for its whole session -- see
-        # staff-api/register_read/register_read_locustfile.py /
-        # documentation/seeding-design.md "Search-text anchors".
-        self.search_text = random.choice(SEARCH_TERMS)
+        self.total_pages = None
+        self.search_text = self._claim_least_used_term()
         print(f"\nDEBUG SEARCH_TERM anchored -> {self.search_text}\n")
+
+    def on_stop(self):
+        if self.search_text:
+            self._term_usage_counts[self.search_text] = max(
+                0, self._term_usage_counts.get(self.search_text, 0) - 1
+            )
+
+    def _claim_least_used_term(self) -> str:
+        if not SEARCH_TERMS:
+            return ""
+        min_count = min(self._term_usage_counts.get(term, 0) for term in SEARCH_TERMS)
+        least_used = [term for term in SEARCH_TERMS if self._term_usage_counts.get(term, 0) == min_count]
+        term = random.choice(least_used)
+        self._term_usage_counts[term] = self._term_usage_counts.get(term, 0) + 1
+        return term
+
+    def _claim_embed_term(self) -> str:
+        return claim_create_term(SEARCH_TERMS, self._embed_counts, CR_SEARCH_TERM_HITS)
 
     @tag("change_request", "write")
     @task
     def create_change_requests(self):
         self._get_register_summary_data()
 
-        page1_response = self._search_in_a_register(current_page=1)
-        pages_total = total_pages(safe_json(page1_response))
-        chosen_page = random.randint(1, pages_total)
-        search_response = page1_response if chosen_page == 1 else self._search_in_a_register(current_page=chosen_page)
-
+        search_response = self._search_in_a_register()
         internal_record_id = choose_internal_record_id(safe_json(search_response))
-        print(f"\nDEBUG SEARCH -> page {chosen_page}/{pages_total}, chosen internal_record_id -> {internal_record_id}\n")
+        print(f"\nDEBUG SEARCH -> chosen internal_record_id -> {internal_record_id}\n")
         if not internal_record_id:
             return
 
@@ -86,7 +108,8 @@ class CrCreateUser(LocustUser):
             self._create_change_request_for_tab(internal_record_id, tab_id, section_metadata)
 
     def _create_change_request_for_tab(self, internal_record_id: str, tab_id: str, section_metadata: dict):
-        tab_section_ids = extract_tab_section_ids(safe_json(self._get_tab_sections(tab_id)))
+        tab_sections_response_json = safe_json(self._get_tab_sections(tab_id))
+        tab_section_ids = extract_tab_section_ids(tab_sections_response_json)
         configured_section_ids = [sid for sid in tab_section_ids if sid in CR_FIELD_BY_SECTION]
         if not configured_section_ids:
             print(f"\nDEBUG TAB {tab_id} -> no configured section, skipping\n")
@@ -105,7 +128,7 @@ class CrCreateUser(LocustUser):
             print(f"\nDEBUG section {section_id} -> no record to edit, skipping\n")
             return
 
-        schema_response_json = safe_json(self._get_section_ui_schema(section_id))
+        schema_response_json = section_ui_schema_from_tab_sections(tab_sections_response_json, section_id)
         enum_options = static_enum_options(schema_response_json, field_name)
         print(f"\nDEBUG static_enum_options for {field_name} -> {enum_options}\n")
         if enum_options is None:
@@ -115,8 +138,15 @@ class CrCreateUser(LocustUser):
                 attribute_values_response_json = safe_json(self._get_attribute_values(attribute_id))
                 print(f"\nDEBUG get_attribute_values({attribute_id}) response -> {attribute_values_response_json}\n")
                 enum_options = attribute_value_options(attribute_values_response_json)
-        new_value = generate_new_value(field_name, old_value, enum_options)
-        print(f"\nDEBUG FIELD {field_name} -> old={old_value!r} new={new_value!r}\n")
+        will_embed = (
+            enum_options is None
+            and field_name not in ("link_internal_record_id", "head_count", "functional_record_id")
+        )
+        embed_term = self._claim_embed_term() if will_embed else ""
+        new_value = generate_new_value(
+            field_name, old_value, enum_options, search_anchor=embed_term or None
+        )
+        print(f"\nDEBUG FIELD {field_name} -> old={old_value!r} new={new_value!r} embed={embed_term!r}\n")
 
         documents = None
         if meta.get("documents_required"):
@@ -152,7 +182,9 @@ class CrCreateUser(LocustUser):
     # ------------------------------------------------------------------
     # 2 — search_in_a_register (g2p_register_data_controller)
     # ------------------------------------------------------------------
-    def _search_in_a_register(self, current_page: int):
+    def _search_in_a_register(self):
+        current_page = random.randint(1, self.total_pages) if self.total_pages else 1
+        print(f"\nDEBUG PAGE_NUMBER -> {current_page}\n")
         payload = self.build_request(
             request_payload={"register_id": REGISTER_FARMER},
             pagination_request={
@@ -161,7 +193,14 @@ class CrCreateUser(LocustUser):
                 "search_text": self.search_text,
             },
         )
-        return self._post(STAFF_API_BASE, "/register-data/search_in_a_register", payload, name="search_in_a_register")
+        response = self._post(
+            STAFF_API_BASE, "/register-data/search_in_a_register", payload, name="search_in_a_register"
+        )
+        pagination_response = safe_json(response).get("response_body", {}).get("pagination_response") or {}
+        number_of_pages = pagination_response.get("number_of_pages")
+        if number_of_pages:
+            self.total_pages = number_of_pages
+        return response
 
     # ------------------------------------------------------------------
     # 3 — get_subject_record (g2p_register_data_controller)
@@ -209,23 +248,14 @@ class CrCreateUser(LocustUser):
         return self._post(STAFF_API_BASE, "/register-data/get_tab_records", payload, name="get_tab_records")
 
     # ------------------------------------------------------------------
-    # 5c — get_section_ui_schema (g2p_register_section_metadata_controller)
-    # ------------------------------------------------------------------
-    def _get_section_ui_schema(self, section_id: str):
-        payload = self.build_request(request_payload={"section_id": section_id, "register_id": REGISTER_FARMER})
-        return self._post(
-            STAFF_API_BASE, "/register-section-metadata/get_section_ui_schema", payload, name="get_section_ui_schema"
-        )
-
-    # ------------------------------------------------------------------
-    # 5d — get_attribute_values (g2p_attribute_controller) — allowed values for API-sourced enum fields
+    # 5c — get_attribute_values (g2p_attribute_controller) — allowed values for API-sourced enum fields
     # ------------------------------------------------------------------
     def _get_attribute_values(self, attribute_id: str):
         payload = self.build_request(request_payload={"attribute_id": attribute_id})
         return self._post(STAFF_API_BASE, "/attributes/get_attribute_values", payload, name="get_attribute_values")
 
     # ------------------------------------------------------------------
-    # 5e — upload_documents (g2p_document_controller) — raw multipart, not the
+    # 5d — upload_documents (g2p_document_controller) — raw multipart, not the
     # usual JSON G2PRequest envelope. Same document(s) uploaded for every
     # section with documents_required=True.
     # ------------------------------------------------------------------
@@ -239,7 +269,7 @@ class CrCreateUser(LocustUser):
         )
 
     # ------------------------------------------------------------------
-    # 5f — create_change_request (g2p_register_change_request_controller) — non-core sections
+    # 5e — create_change_request (g2p_register_change_request_controller) — non-core sections
     # ------------------------------------------------------------------
     def _create_change_request(
         self,
@@ -268,7 +298,8 @@ class CrCreateUser(LocustUser):
         return self._post(STAFF_API_BASE, "/change-requests/create_change_request", payload, name="create_change_request")
 
     # ------------------------------------------------------------------
-    # 5f — create_change_request_for_core_data (g2p_change_request_core_controller) — core sections
+    # 5f — create_change_request_for_core_data (g2p_change_request_core_controller) — core sections; routes to
+    # this or 5e (mutually exclusive) based on section_metadata's is_core_section
     # ------------------------------------------------------------------
     def _create_change_request_for_core_data(
         self,

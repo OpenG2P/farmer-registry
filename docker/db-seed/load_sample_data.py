@@ -549,7 +549,8 @@ def search_text_person(p: dict) -> str:
     return " ".join(str(x) for x in parts if x)
 
 
-def insert_farmers(cur, individuals: list, extras_by_id: dict) -> None:
+def insert_farmers(cur, individuals: list, extras_by_id: dict,
+                   head_by_household: dict | None = None) -> None:
     columns = [
         "internal_record_id", "functional_record_id",
         "link_internal_record_id", "link_foundational_id",
@@ -564,14 +565,19 @@ def insert_farmers(cur, individuals: list, extras_by_id: dict) -> None:
         "address_line_1", "address_line_2", "postal_code", "country_code",
         "geo_lowest_level_value_id", "geo_code_hierarchy_json",
         "estimated_age", "has_personal_phone", "disabled",
-        "disability_type", "disability_severity",
         "source_of_income", "source_of_income_other",
         "language_spoken", "education_level", "national_id_masked",
         "main_crops",
+        "is_head", "has_national_id",
     ]
+    head_by_household = head_by_household or {}
     rows = []
     for ind in individuals:
         ex = extras_by_id.get(ind["internal_record_id"], {})
+        # Head of household: known only when the household names its head (Master
+        # Data samples do); otherwise NULL rather than a guess.
+        head_id = head_by_household.get(ind.get("household_id")) if ind.get("household_id") else None
+        is_head = (ind["internal_record_id"] == head_id) if head_id else None
         rows.append(
             (
                 ind["internal_record_id"], _fr_id(ind),
@@ -592,12 +598,12 @@ def insert_farmers(cur, individuals: list, extras_by_id: dict) -> None:
                 ind["postal_code"], ind["country_code"],
                 geo_lowest_id(ind), geo_hierarchy(ind),
                 _as_int(ind.get("estimated_age")), ex.get("has_personal_phone"),
-                ex.get("disabled"), ex.get("disability_type"),
-                ex.get("disability_severity"), _map_income(ex.get("source_of_income"))[0],
+                ex.get("disabled"), _map_income(ex.get("source_of_income"))[0],
                 ex.get("source_of_income_other") or _map_income(ex.get("source_of_income"))[1],
                 ex.get("language_spoken"),
                 ind.get("education_level"), ind.get("foundational_id_masked"),
                 to_json(main_crops_for(ind)),
+                is_head, bool(ind.get("foundational_id")),
             )
         )
     sql = (
@@ -607,6 +613,40 @@ def insert_farmers(cur, individuals: list, extras_by_id: dict) -> None:
     )
     psycopg2.extras.execute_values(cur, sql, rows, template=None, page_size=200)
     print(f"[load-sample-data]   -> g2p_register_farmers: {len(rows)}")
+
+
+def insert_farmer_disabilities(cur, individuals: list, extras_by_id: dict) -> None:
+    """A disabled sample farmer's disability, in the Farmer Disability register.
+
+    Disability is a child register of the farmer (one row per disability): the
+    farmer keeps only "disabled". Same values as before, from the farmer extras.
+    """
+    columns = COMMON_COLUMNS + ["disability_domains", "disability_severity"]
+    rows = []
+    for ind in individuals:
+        ex = extras_by_id.get(ind["internal_record_id"], {})
+        if not ex.get("disabled") or not ex.get("disability_type"):
+            continue
+        rows.append(
+            (
+                str(uuid.uuid5(uuid.NAMESPACE_URL, f"fr-disability:{ind['internal_record_id']}")), None,
+                ind["internal_record_id"], ind.get("foundational_id"),
+                ind["full_name"], None,
+                SEEDER, CREATED_AT, CREATED_AT, SEEDER,
+                f"{ind['full_name']} {ex.get('disability_type')}", "ACTIVE", None,
+                ex.get("disability_type"), ex.get("disability_severity"),
+            )
+        )
+    if not rows:
+        print("[load-sample-data]   -> g2p_register_farmer_disability: 0")
+        return
+    sql = (
+        'INSERT INTO "public"."g2p_register_farmer_disability" ('
+        + ", ".join(f'"{c}"' for c in columns)
+        + ") VALUES %s ON CONFLICT (\"internal_record_id\") DO NOTHING"
+    )
+    psycopg2.extras.execute_values(cur, sql, rows, template=None, page_size=200)
+    print(f"[load-sample-data]   -> g2p_register_farmer_disability: {len(rows)}")
 
 
 def insert_households(cur, households: list) -> None:
@@ -621,14 +661,13 @@ def insert_households(cur, households: list) -> None:
         "geo_lowest_level_value_id", "geo_code_hierarchy_json",
         "household_head", "size_of_group", "number_of_children",
         "number_of_elderly_members",
-        "number_of_female_members", "number_of_male_members", "other_land_owner",
+        "number_of_female_members", "number_of_male_members",
     ]
     rows = []
     for hh in households:
         num_children = (_as_int(hh.get("size_children_u5")) or 0) + (
             _as_int(hh.get("size_school_age")) or 0
         )
-        other_land_owner = "TRUE" if _seq(hh) % 3 == 0 else "FALSE"
         rows.append(
             (
                 hh["internal_record_id"], hh["functional_record_id"],
@@ -643,7 +682,7 @@ def insert_households(cur, households: list) -> None:
                 hh["head_name"], _as_int(hh.get("size_total")), num_children,
                 _as_int(hh.get("size_elderly")),
                 _as_int(hh.get("number_of_female_members")),
-                _as_int(hh.get("number_of_male_members")), other_land_owner,
+                _as_int(hh.get("number_of_male_members")),
             )
         )
     sql = (
@@ -694,11 +733,13 @@ def insert_household_members(cur, members: list, ind_by_id: dict, remap: dict,
         "latitude", "longitude", "altitude", "plus_code",
         "address_line_1", "address_line_2", "postal_code", "country_code",
         "geo_lowest_level_value_id", "geo_code_hierarchy_json", "is_disabled",
-        "is_head", "relationship_to_the_head",
+        "relationship_to_the_head",
     ]
     head_by_household = head_by_household or {}
+    farmer_ids = set(ind_by_id)  # the people loaded as farmers
     rows = []
     skipped = 0
+    farmers_skipped = 0
     for m in members:
         # member_individual_id names a person in the FIXTURE's id space — the same
         # space link_internal_record_id uses. remap_links repoints only the link,
@@ -714,6 +755,13 @@ def insert_household_members(cur, members: list, ind_by_id: dict, remap: dict,
         ind = ind_by_id.get(remap.get(member_id, member_id))
         if ind is None:
             skipped += 1
+            continue
+        # A farmer is one of the household's FARMING members, read from the
+        # Farmer register (linked to the household); this register holds the
+        # non-farming members only. Every sample person is loaded as a farmer,
+        # so none of them is added again here.
+        if ind["internal_record_id"] in farmer_ids:
+            farmers_skipped += 1
             continue
         # Only knowable when the household names its head (Master Data samples
         # do); otherwise both stay NULL rather than guessing a head.
@@ -739,7 +787,7 @@ def insert_household_members(cur, members: list, ind_by_id: dict, remap: dict,
                 ind["postal_code"], ind["country_code"],
                 geo_lowest_id(ind), geo_hierarchy(ind),
                 m.get("is_disabled"),
-                is_head, _relationship_to_head(ind, is_head) if head_id else None,
+                _relationship_to_head(ind, is_head) if head_id else None,
             )
         )
     sql = (
@@ -749,6 +797,8 @@ def insert_household_members(cur, members: list, ind_by_id: dict, remap: dict,
     )
     psycopg2.extras.execute_values(cur, sql, rows, template=None, page_size=200)
     note = f" ({skipped} skipped — member names a person this pack did not load)" if skipped else ""
+    if farmers_skipped:
+        note += f" ({farmers_skipped} farmer(s) left to the Farmer register as farming members)"
     print(f"[load-sample-data]   -> g2p_register_household_members: {len(rows)}{note}")
 
 
@@ -1016,12 +1066,13 @@ def main() -> None:
               f"loaded record(s) ({len(remap)} fixture id(s) remapped):")
 
     try:
-        insert_farmers(cur, individuals, farmer_extras)
+        head_by_household = {hh["internal_record_id"]: hh.get("head_individual_id") for hh in households}
+        insert_farmers(cur, individuals, farmer_extras, head_by_household)
+        insert_farmer_disabilities(cur, individuals, farmer_extras)
         insert_households(cur, households)
         insert_household_members(
             cur, remap_links("g2p_register_household_members", members, remap),
-            ind_by_id, remap,
-            {hh["internal_record_id"]: hh.get("head_individual_id") for hh in households})
+            ind_by_id, remap, head_by_household)
         lands = []
         for table, fname, extras, json_cols in SUB_TABLES:
             rows = remap_links(table, fixtures[fname], remap)

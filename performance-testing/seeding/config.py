@@ -37,20 +37,17 @@ HISTORY_TABLES = [
 
 # Search-text anchors: 4-char substrings embedded in Farmer first_name so
 # search_in_a_register / pg_trgm has guaranteed, high-cardinality matches.
-# Kept small and assigned round-robin (not randomly) so every anchor gets a
-# roughly equal, large share of farmers -- 10,000 anchors over e.g. a 10M
-# farmer target left ~1,000 farmers/anchor on average with random assignment
-# variance on top; 100 anchors round-robin gives every anchor exactly
-# target_farmers // 100 (+/-1) matches, deterministically.
-SEARCH_ANCHOR_COUNT = 100
-SEARCH_ANCHOR_LENGTH = 4
+# 50_000 terms on a 50M farmer target → 1_000 hits/term (5 pods × 10M → 200
+# hits/term/pod). File: SEED_ANCHORS_FILE or /perf-seed/register_search_terms.txt
+SEARCH_ANCHOR_COUNT = int(os.environ.get("SEED_ANCHOR_COUNT", "50000"))
+SEARCH_ANCHOR_LENGTH = int(os.environ.get("SEED_ANCHOR_LENGTH", "4"))
 
 # Reduced field list for Farmer.search_text (see README: "Why search_text is
 # generator-computed, not ORM-computed"). Other tables keep their full
 # production field list (see generators/*.py).
 FARMER_SEARCH_TEXT_FIELDS = [
     "functional_record_id", "first_name", "last_name", "middle_name",
-    "foundational_id", "birth_date", "address_line_1", "address_line_2",
+    "foundational_id", "rid", "birth_date", "address_line_1", "address_line_2",
 ]
 
 # id scheme prefixes, mirrored from
@@ -72,13 +69,27 @@ TABLE_NAMES = {
     "membership_details": ("g2p_register_membership_details", "g2p_register_history_membership_details", "MembershipDetails"),
 }
 
-BATCH_SIZE = 75_000
+BATCH_SIZE = int(os.environ.get("SEED_BATCH_SIZE", "20000"))
 RANDOM_SEED = 42
 
 DB_DSN = os.environ.get(
     "SEED_DB_DSN", "postgresql://postgres:postgres@localhost:5432/g2p_registry"
 )
-DEFER_INDEXES = False
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+# Drop non-PK indexes (including GIN pg_trgm) for the COPY, rebuild after.
+# Required for 10M+; leave off only for a smoke correctness check.
+DEFER_INDEXES = _env_flag("SEED_DEFER_INDEXES", True)
+
+# In-process COPY workers per pod. 2 pods × 4 workers ≈ 8 writers without more Jobs.
+WORKERS = int(os.environ.get("SEED_WORKERS", "1"))
 
 OUTPUT_DIR = os.path.dirname(os.path.abspath(__file__))
 SEED_MANIFEST_PATH = os.path.join(OUTPUT_DIR, "seed_manifest.json")

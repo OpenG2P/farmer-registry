@@ -36,6 +36,46 @@ set +u
 source ./env.sh
 set -u
 
+# In-cluster soak Job knobs (RPS cap, headless pod pin, Connection: close).
+# Never leak them into laptop isolated/blended from a previous export.
+unset IN_CLUSTER_SOAK SOAK_MAX_RPS STAFF_API_HEADLESS DISABLE_HTTP_KEEPALIVE
+
+# Farmer CPU polls `kubectl top` in this process. Always the perftest
+# kubeconfig (Rancher download), not ~/.kube/openg2p.yaml.
+export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/perftest.yaml}"
+if [[ ! -f "$KUBECONFIG" ]]; then
+  echo "Missing ${KUBECONFIG}. Download it from Rancher and:" >&2
+  echo "  export KUBECONFIG=\$HOME/.kube/perftest.yaml" >&2
+  exit 1
+fi
+
+KUBE_NS="${STAFF_API_KUBE_NAMESPACE:-perftest}"
+POD_GREP="${STAFF_API_POD_GREP:-farmer-registry-staff-portal-api}"
+if kubectl config get-contexts -o name 2>/dev/null | grep -qx perftest; then
+  kubectl config use-context perftest >/dev/null
+elif [[ "$(kubectl config current-context 2>/dev/null || true)" != "perftest" ]]; then
+  kubectl config rename-context "$(kubectl config current-context)" perftest >/dev/null
+fi
+
+echo "=== kubectl (farmer CPU) ==="
+echo "KUBECONFIG: ${KUBECONFIG:-<default>}"
+echo "context: $(kubectl config current-context 2>/dev/null || echo '<none>')"
+if ! kubectl get ns "$KUBE_NS" >/dev/null 2>&1; then
+  echo "kubectl cannot see namespace ${KUBE_NS}." >&2
+  echo "Download the perftest kubeconfig from Rancher and:" >&2
+  echo "  export KUBECONFIG=\$HOME/.kube/perftest.yaml" >&2
+  echo "  kubectl get ns ${KUBE_NS}" >&2
+  echo "  kubectl top pod -n ${KUBE_NS} --no-headers | grep ${POD_GREP}" >&2
+  exit 1
+fi
+if ! kubectl top pod -n "$KUBE_NS" --no-headers 2>/dev/null | grep -q "$POD_GREP"; then
+  echo "kubectl top returned no pods matching ${POD_GREP} in ${KUBE_NS}." >&2
+  echo "Check: kubectl top pod -n ${KUBE_NS} --no-headers | grep ${POD_GREP}" >&2
+  exit 1
+fi
+echo "kubectl top ok for ${POD_GREP} in ${KUBE_NS}"
+echo "================================="
+
 # STEP is "<ordinal>-<name>", e.g. "1-isolated" -- strip the ordinal, it's
 # just for readable ordering in env.sh, not part of any path.
 STEP_NAME="${STEP#*-}"
@@ -62,17 +102,11 @@ case "$STEP_NAME" in
     CSV_PREFIX="results/staff-api/${INGRESS}/${VOLUME_TIER}/pod-${POD_SCALE}/${STEP}/${SCENARIO_DIR}/${SCENARIO_DIR}"
     ;;
   blended)
-    echo "WARNING: no combined blended-mix locustfile exists yet (see" >&2
-    echo "documentation/staff-api/test-scenarios.md §4) -- using the" >&2
-    echo "compatibility shim locustfile.py, which does nothing." >&2
-    LOCUSTFILE="locustfile.py"
+    LOCUSTFILE="staff-api/blended/blended_locustfile.py"
     CSV_PREFIX="results/staff-api/${INGRESS}/${VOLUME_TIER}/pod-${POD_SCALE}/${STEP}/blended"
     ;;
   soak)
-    echo "WARNING: no combined blended-mix locustfile exists yet (see" >&2
-    echo "documentation/staff-api/test-scenarios.md §4) -- using the" >&2
-    echo "compatibility shim locustfile.py, which does nothing." >&2
-    LOCUSTFILE="locustfile.py"
+    LOCUSTFILE="staff-api/blended/soak_locustfile.py"
     CSV_PREFIX="results/staff-api/${INGRESS}/${VOLUME_TIER}/pod-${POD_SCALE}/${STEP}/soak"
     ;;
   db-sweep)
@@ -90,6 +124,15 @@ esac
 
 mkdir -p "$(dirname "$CSV_PREFIX")"
 
-echo "locust -f ${LOCUSTFILE} --csv ${CSV_PREFIX}"
-
-locust -f "$LOCUSTFILE" --host "$STAFF_API_BASE" -u 1 -r 1 --csv "$CSV_PREFIX"
+if [ "$STEP_NAME" = soak ]; then
+  SOAK_USERS="${SOAK_USERS:?set SOAK_USERS in env.sh to 80% of Step 2 freeze users}"
+  SOAK_RUN_TIME="${SOAK_RUN_TIME:-8h}"
+  echo "8h soak from this laptop will die if the machine sleeps."
+  echo "Prefer the in-cluster Job: locust/api/k8s/soak-job.yaml"
+  echo "locust -f ${LOCUSTFILE} --headless -u ${SOAK_USERS} -r ${SOAK_USERS} -t ${SOAK_RUN_TIME} --csv ${CSV_PREFIX}"
+  locust -f "$LOCUSTFILE" --host "$STAFF_API_BASE" --headless \
+    -u "$SOAK_USERS" -r "$SOAK_USERS" -t "$SOAK_RUN_TIME" --csv "$CSV_PREFIX"
+else
+  echo "locust -f ${LOCUSTFILE} --csv ${CSV_PREFIX}"
+  locust -f "$LOCUSTFILE" --host "$STAFF_API_BASE" -u 1 -r 1 --csv "$CSV_PREFIX"
+fi

@@ -51,6 +51,28 @@ def extract_tab_section_ids(tab_sections_response_json: dict) -> list[str]:
     return [section["section_id"] for section in ordered]
 
 
+def section_ui_schema_from_tab_sections(tab_sections_response_json: dict, section_id: str) -> dict:
+    """section_ui_schema for one section, already embedded in get_tab_sections' response
+    (section_data.section_ui_schema per tab-section) -- the real staff-portal UI reads it
+    from there too, it doesn't call get_section_ui_schema separately. Reshaped into the
+    same {'response_body': {'response_payload': {...}}} envelope static_enum_options /
+    api_enum_attribute_id expect, so those helpers don't need to change.
+    """
+    sections = response_payload(tab_sections_response_json) or []
+    for section in sections:
+        if section.get("section_id") == section_id:
+            section_data = section.get("section_data") or {}
+            return {
+                "response_body": {
+                    "response_payload": {
+                        "section_id": section_id,
+                        "section_ui_schema": section_data.get("section_ui_schema"),
+                    }
+                }
+            }
+    return {}
+
+
 def build_section_metadata(all_sections_response_json: dict) -> dict[str, dict]:
     """section_id -> {is_core_section, section_register_id, documents_required},
     from the register-wide section list (G2PRegisterSectionData)."""
@@ -140,8 +162,19 @@ def attribute_value_options(attribute_values_response_json: dict) -> list[dict]:
     return [{"label": value.get("value_display"), "value": value.get("value_id")} for value in values]
 
 
-def generate_new_value(field_name: str, old_value: Any, enum_options: Optional[list[dict]]) -> Any:
-    """A value guaranteed to differ from old_value where possible."""
+def generate_new_value(
+    field_name: str,
+    old_value: Any,
+    enum_options: Optional[list[dict]],
+    search_anchor: Optional[str] = None,
+) -> Any:
+    """A value guaranteed to differ from old_value where possible.
+
+    When search_anchor is set, free-text values include it so
+    search_in_change_request(`%<anchor>%`) finds CRs on non-farmer sections
+    (land/crop/…), whose payload search_text would otherwise never contain
+    the farmer first_name anchors from seed_manifest.
+    """
     if enum_options:
         candidates = [option["value"] for option in enum_options if option.get("value") != old_value]
         return random.choice(candidates) if candidates else enum_options[0]["value"]
@@ -153,7 +186,10 @@ def generate_new_value(field_name: str, old_value: Any, enum_options: Optional[l
         return random.choice(candidates)
     if field_name == "functional_record_id":
         return str(uuid.uuid4())
-    return f"{field_name}_updated_{random.randint(1000, 9999)}"
+    suffix = f"{field_name}_updated_{random.randint(1000, 9999)}"
+    if search_anchor:
+        return f"{search_anchor}{suffix}"
+    return suffix
 
 
 def build_change_payload(internal_record_id: str, field_name: str, new_value: Any) -> list[dict]:
