@@ -63,6 +63,7 @@ jobs:
 
       chart-image-paths: |
         [".registry.staffApi.image.tag",".registry.partnerApi.image.tag",".registry.celeryWorker.image.tag",".registry.celeryBeat.image.tag",".registry.dbSeed.image.tag",".registry.staffUi.image.tag",".registry.sanity.image.tag"]
+      chart-inherit-questions: '{"dependency":"openg2p-registry","alias":"registry"}'
 
       packaging-ref: v1
 

@@ -1,5 +1,6 @@
 import logging
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from openg2p_registry_core.services import G2PRegisterDomainService
 
@@ -13,8 +14,23 @@ from .domain_validation_utils import (
     validation_error,
 )
 
+# land_size is Numeric(12, 2). The form sends a whole number as 1, while a
+# saved row comes back as 1.00. Compare them on the same scale.
+_LAND_SIZE_QUANTUM = Decimal("0.01")
+
 _logger = logging.getLogger("g2p-register-domain-service")
 
+
+
+def _canonical_land_size(value) -> str:
+    """One text form for 1, 1.0, and '1.00'. Non-numeric text is left as entered."""
+    if value is None or str(value).strip() == "":
+        return ""
+    try:
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        return str(value).strip()
+    return format(number.quantize(_LAND_SIZE_QUANTUM), "f")
 
 
 def _enum_fields() -> dict:
@@ -37,7 +53,7 @@ class G2PRegisterDomainServiceLand(G2PRegisterDomainService):
         seen: set[tuple] = set()
         fields = ("land_ownership_type", "land_size", "unit", "current_land_use")
         for record in records:
-            normalized = duplicate_key(record, fields)
+            normalized = duplicate_key(self._land_identity(record), fields)
             if normalized is None:
                 continue
             if normalized in seen:
@@ -45,6 +61,13 @@ class G2PRegisterDomainServiceLand(G2PRegisterDomainService):
                     "Duplicate land entries are not allowed for the same ownership, size, unit, and current use"
                 )
             seen.add(normalized)
+
+    @staticmethod
+    def _land_identity(record: dict) -> dict:
+        """Copy used only for duplicate comparison. The submitted row is unchanged."""
+        identity = dict(record)
+        identity["land_size"] = _canonical_land_size(record.get("land_size"))
+        return identity
 
     def _validate_land_size(self, record: dict) -> None:
         land_size = as_float(record.get("land_size"))

@@ -83,7 +83,6 @@ class G2PRegisterDomainServiceFarmer(G2PRegisterDomainService):
             return
 
         for farmer in farmers:
-            self._require_birth_date_or_estimated_age(farmer.birth_date, farmer.estimated_age)
             status = str(farmer.household_registration_status or "").strip() or None
             link_id = str(farmer.link_internal_record_id or "").strip() or None
             if status is None:
