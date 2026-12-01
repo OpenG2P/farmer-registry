@@ -47,9 +47,11 @@ class LandSizeUnitEnum(StrEnum):
 
 
 class SoilFertilityEnum(StrEnum):
-    HIGH = "HIGH"
-    MEDIUM = "MEDIUM"
-    LOW = "LOW"
+    # The codes of Master Data list SOIL_FERTILITY, which the form offers and the
+    # Crop Sown Registry uses too (G2P-5986: HIGH/MEDIUM/LOW refused every choice).
+    HIGH = "SF_HIGH"
+    MEDIUM = "SF_MEDIUM"
+    LOW = "SF_LOW"
 
 
 class CurrentLandUseEnum(StrEnum):

@@ -31,7 +31,7 @@ def generate(farmer_row: dict) -> dict:
         "certificate_storage_id": None,
         "land_size": land_size,
         "unit": unit,
-        "soil_fertility": random.choice(["LOW", "MEDIUM", "HIGH"]),
+        "soil_fertility": random.choice(["SF_LOW", "SF_MEDIUM", "SF_HIGH"]),
         "current_land_use": current_land_use,
         "farming_type": random.choice(FARMING_TYPES),
         "year_of_acquisition": random.randint(1980, 2025),

@@ -116,7 +116,7 @@ SECTION_DEFS: dict[str, dict[str, Any]] = {
             "certificate_storage_id": "",
             "land_size": "2.5",
             "unit": "HECTARE",
-            "soil_fertility": "MEDIUM",
+            "soil_fertility": "SF_MEDIUM",
             "current_land_use": "AGRICULTURAL",
             "farming_type": "CROP",
             "year_of_acquisition": 2015,

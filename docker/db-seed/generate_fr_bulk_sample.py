@@ -123,7 +123,8 @@ LIVESTOCK_TYPE = [("LSTK_CATTLE", 0.34), ("LSTK_GOAT", 0.24), ("LSTK_SHEEP", 0.2
 LIVESTOCK_BREED = ["BREED_LOCAL", "BREED_HYBRID", "BREED_IMPROVED"]
 WATER_SOURCE = [("Rainfed", 0.66), ("River", 0.14), ("Borehole", 0.10),
                 ("Irrigation Canal", 0.07), ("Pond", 0.03)]
-SOIL = [("high", 0.24), ("medium", 0.51), ("low", 0.25)]
+# Master Data list SOIL_FERTILITY: its codes, not labels.
+SOIL = [("SF_HIGH", 0.24), ("SF_MEDIUM", 0.51), ("SF_LOW", 0.25)]
 
 FIRST_M = ["Abebe", "Bekele", "Chala", "Dawit", "Eyob", "Fikru", "Getachew", "Hailu",
            "Kebede", "Lemma", "Mulugeta", "Negash", "Tadesse", "Worku", "Yohannes"]

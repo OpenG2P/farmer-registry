@@ -148,7 +148,7 @@ def farmer_body() -> dict:
                     "land_ownership_type": "OWNER",
                     "land_size": f"{random.uniform(0.4, 5.0):.2f}",
                     "unit": "HECTARE",
-                    "soil_fertility": "MEDIUM",
+                    "soil_fertility": "SF_MEDIUM",
                     "current_land_use": "AGRICULTURAL",
                     "farming_type": "MIXED",
                     "year_of_acquisition": 2014,
