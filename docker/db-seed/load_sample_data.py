@@ -33,6 +33,7 @@ import json
 import os
 import sys
 import uuid
+from datetime import date
 from pathlib import Path
 
 import psycopg2
@@ -251,7 +252,10 @@ def load_people_from_mds(client) -> tuple:
                 i.get("birth_date")
                 or (f"{i['birth_year']}-01-01" if i.get("birth_year") else None)
             ),
-            "estimated_age": i.get("age"),
+            # Only without a birth date: the form keeps one of the two (each is
+            # disabled while the other has a value), so a sample farmer with
+            # both could not have either edited (G2P-6000).
+            "estimated_age": None if (i.get("birth_date") or i.get("birth_year")) else i.get("age"),
             "marital_status": i.get("marital_status"),
             "education_level": i.get("education_level"),
             "foundational_id": _clean_id(i.get("national_id")),
@@ -701,6 +705,20 @@ def _seq(record: dict) -> int:
     return int(record["functional_record_id"].rsplit("-", 1)[-1])
 
 
+def _age_of(ind: dict):
+    """The person's age in years: from the birth date, else the estimated age."""
+    born = ind.get("birth_date")
+    if born:
+        try:
+            d = date.fromisoformat(str(born)[:10])
+        except ValueError:
+            d = None
+        if d is not None:
+            today = date.today()
+            return today.year - d.year - ((today.month, today.day) < (d.month, d.day))
+    return _as_int(ind.get("estimated_age"))
+
+
 def _relationship_to_head(ind: dict, is_head: bool) -> str:
     """A RELATIONSHIP_TO_HEAD code (Master Data list) for a sample member.
 
@@ -710,7 +728,7 @@ def _relationship_to_head(ind: dict, is_head: bool) -> str:
     """
     if is_head:
         return "SELF"
-    age = _as_int(ind.get("estimated_age"))
+    age = _age_of(ind)
     if age is not None and age < 18:
         return "CHILD"
     if (ind.get("marital_status") or "").upper() == "MARRIED":

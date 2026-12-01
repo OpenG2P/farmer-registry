@@ -51,6 +51,7 @@ class G2PRegisterDomainServiceFarmer(G2PRegisterDomainService):
         for record in records:
             validate_enum_values(record, _enum_fields())
             self._validate_birth_date_or_estimated_age(record)
+            self._keep_birth_date_over_estimated_age(record)
             self._validate_main_crops(record)
             if record.get("edit_action") != "DELETE":
                 self._apply_national_id_choice(record)
@@ -186,6 +187,20 @@ class G2PRegisterDomainServiceFarmer(G2PRegisterDomainService):
         self._require_birth_date_or_estimated_age(record.get("birth_date"), record.get("estimated_age"))
 
     @staticmethod
+    def _keep_birth_date_over_estimated_age(record: dict) -> bool:
+        """A farmer has a birth date or an estimated age, not both (G2P-6000).
+
+        The form disables each field while the other has a value, so a farmer
+        saved with both could no longer have either edited. A save that carries
+        both (an API client, an import) keeps the birth date, the more precise.
+        Returns True when the row changed.
+        """
+        if parse_date(record.get("birth_date")) is None or is_blank(record.get("estimated_age")):
+            return False
+        record["estimated_age"] = None
+        return True
+
+    @staticmethod
     def _require_birth_date_or_estimated_age(birth_date, estimated_age) -> None:
         if parse_date(birth_date) is None and as_int(estimated_age) is None:
             validation_error("Either birth_date or estimated_age must be entered")
@@ -285,9 +300,10 @@ class G2PRegisterDomainServiceFarmer(G2PRegisterDomainService):
             changed = True
         return changed
 
-    async def _clear_national_id_fields_before_approve(
+    async def _normalise_payload_before_approve(
         self, change_request: G2PRegisterChangeRequest, session: AsyncSession
     ) -> None:
+        """The national ID choice and birth date over estimated age, on the stored payload."""
         from openg2p_registry_core.models import G2PRegisterChangeRequestPayload
 
         payload_obj = await session.get(
@@ -301,13 +317,15 @@ class G2PRegisterDomainServiceFarmer(G2PRegisterDomainService):
                 continue
             if self._apply_national_id_choice(record):
                 cleared = True
+            if self._keep_birth_date_over_estimated_age(record):
+                cleared = True
         if cleared:
             flag_modified(payload_obj, "change_payload")
 
     async def pre_approve(self, change_request: G2PRegisterChangeRequest, session: AsyncSession):
         from ..models.farmer import G2PRegisterFarmer
 
-        await self._clear_national_id_fields_before_approve(change_request, session)
+        await self._normalise_payload_before_approve(change_request, session)
         await recompute_households_for_change_request(
             session,
             change_request,
@@ -316,4 +334,7 @@ class G2PRegisterDomainServiceFarmer(G2PRegisterDomainService):
         )
 
     async def post_ingest(self, register_id: str, register_row, session: AsyncSession):
+        # Ingested rows skip the change request: keep the birth date over the age here too.
+        if getattr(register_row, "birth_date", None) is not None and getattr(register_row, "estimated_age", None) is not None:
+            register_row.estimated_age = None
         await recompute_household_for_ingested_row(session, register_row)
