@@ -51,10 +51,12 @@ def main() -> None:
     images_dir = Path(os.environ.get("IMAGES_DIR", "/openg2p-data/demography/images"))
     # Physical bucket must match DocumentBucket.DOCUMENTS ("documents")
     bucket_name = env("IMAGE_BUCKET_NAME", "documents")
-    endpoint = env("S3_ENDPOINT")
-    access_key = env("S3_ACCESS_KEY")
-    secret_key = env("S3_SECRET_KEY")
-    secure = os.environ.get("S3_SECURE", "false").lower() in ("1", "true", "yes")
+    # S3_* is what the registry platform's seed job sets from 1.3; the platform
+    # pinned now still sets MINIO_*. Drop the fallback once pinned to 1.3.
+    endpoint = env("S3_ENDPOINT", os.environ.get("MINIO_ENDPOINT"))
+    access_key = env("S3_ACCESS_KEY", os.environ.get("MINIO_ACCESS_KEY"))
+    secret_key = env("S3_SECRET_KEY", os.environ.get("MINIO_SECRET_KEY"))
+    secure = os.environ.get("S3_SECURE", os.environ.get("MINIO_SECURE", "false")).lower() in ("1", "true", "yes")
 
     if not images_dir.is_dir():
         print(f"[upload-images] Images directory not found: {images_dir}", file=sys.stderr)

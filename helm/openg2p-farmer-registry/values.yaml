@@ -34,14 +34,17 @@ global:
   # overriding the domain once moves every host, here and in the platform chart.
   registryHostname: '{{ .Release.Name }}.{{ tpl .Values.global.baseDomain $ }}'
 
-  # In-cluster object store. s3* is what registry 1.3 reads. minio* remains
-  # so a pinned older subchart, whose default host is still the old MinIO
-  # service, keeps dialing Garage.
+  # Object store: the commons Garage and the S3 secret its init job writes
+  # (commons-s3; a new commons no longer has commons-minio). s3* is what the
+  # registry platform reads from 1.3. minio* says the same to the platform
+  # pinned now, whose secret default is still commons-minio; drop it once
+  # pinned to 1.3.
   s3ServiceName: commons-garage
   s3Port: "3900"
   s3Secret: commons-s3
   s3Secure: false
   minioHost: 'commons-garage:3900'
+  minioSecret: commons-s3
   minioSecure: false
 
   # Database wiring, mirroring openg2p-registry's own defaults. Declared here
