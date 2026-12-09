@@ -4,9 +4,8 @@ A variant extends ONE registry-platform version, used two ways:
   * the Docker base images — `ARG RP_VERSION=<v>` in every docker/*/Dockerfile
   * the Helm chart — the `openg2p-registry` dependency `version:` in Chart.yaml
 
-If these drift, the sanity image is built FROM one base while the chart deploys
-another, and the overlay lands on a harness it does not match (the failure that
-bit us repeatedly). `scripts/bump-rp-version.sh` moves them together; this test
+If these drift, the images are built FROM one base while the chart deploys
+another (the failure that bit us repeatedly). `scripts/bump-rp-version.sh` moves them together; this test
 fails the build if anything ever splits them again.
 
 No dependencies beyond the stdlib + pytest — runs anywhere the other tests do.

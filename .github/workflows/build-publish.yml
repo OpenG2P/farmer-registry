@@ -61,11 +61,6 @@ jobs:
             "dockerfile": "docker/db-seed/Dockerfile"
           },
           {
-            "name": "sanity-tests",
-            "repo": "openg2p/openg2p-farmer-registry-sanity-tests",
-            "dockerfile": "docker/sanity-tests/Dockerfile"
-          },
-          {
             "name": "agent-portal-api",
             "repo": "openg2p/openg2p-farmer-registry-agent-portal-api",
             "dockerfile": "docker/agent-portal-api/Dockerfile"
@@ -75,7 +70,7 @@ jobs:
       chart-path: helm/openg2p-farmer-registry
 
       chart-image-paths: |
-        [".registry.staffApi.image.tag",".registry.partnerApi.image.tag",".registry.celeryWorker.image.tag",".registry.celeryBeat.image.tag",".registry.dbSeed.image.tag",".registry.staffUi.image.tag",".registry.agentPortalUi.image.tag",".registry.sanity.image.tag",".registry.agentPortalApi.image.tag"]
+        [".registry.staffApi.image.tag",".registry.partnerApi.image.tag",".registry.celeryWorker.image.tag",".registry.celeryBeat.image.tag",".registry.dbSeed.image.tag",".registry.staffUi.image.tag",".registry.agentPortalUi.image.tag",".registry.agentPortalApi.image.tag"]
 
       chart-inherit-questions: '{"dependency":"openg2p-registry","alias":"registry"}'
 

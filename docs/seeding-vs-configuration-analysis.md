@@ -16,7 +16,7 @@
 > `sync_geo_widgets.py` / `SYNC_GEO_WIDGETS` were removed from the platform (the
 > register geo widget reads its levels from MDS at runtime). Seed scripts that
 > need Master Data — FR's `load_sample_data.py` (geography + sample people) and
-> `generate_fr_bulk_sample.py`, the platform's `generate_reporting_views.py` —
+> the platform's `generate_reporting_views.py` —
 > read it through MDS's API with the platform's `/seed/mds_client.py`, as the
 > registry's own Keycloak client (`MDS_API_URL`, `MDS_TOKEN_URL`,
 > `MDS_CLIENT_ID`, `MDS_CLIENT_SECRET`; no `MD_PG*` / `MDS_PG*`). The table in §1
@@ -54,12 +54,13 @@ Outside db-seed, later in the same Helm hook chain:
 
 | Weight | Job | Classification |
 |---|---|---|
-| 11–13 | `sanity-pm-seed` (partner key + access policy), `sanity-data-seed` | **Test fixtures** (only when `sanity.runE2e=true`; never deleted) |
-| 40 | `bulk-sample` | **Bulk data** (100,000 farmers) |
+| 11–13 | ~~`sanity-pm-seed` (partner key + access policy), `sanity-data-seed`~~ *(the platform's e2e tier; off in the Farmer Registry)* | **Test fixtures** |
+| 40 | ~~`bulk-sample`~~ *(removed)* | **Bulk data** (100,000 farmers) |
 | 45 | `reporting-views` | **Configuration** (views the dashboards read) |
 | 50 | `dashboards` | **Configuration** (Superset import) |
 
-**Only steps 3, 4, bulk, and the sanity fixtures are seeding.** Step 1 in particular
+**Only steps 3 and 4 are seeding** (the bulk data was too, before it was
+removed; the sanity fixtures are the platform's e2e tier, off here). Step 1 in particular
 is not optional in any environment — the registry cannot function without it.
 
 ---
@@ -121,8 +122,7 @@ naming decision.
 | **Configuration** (or *initialisation*) | Required on every install; the registry cannot run without it | meta_data SQL, templates, geo-widget sync, AWE policy, reporting views, dashboards |
 | **Reference data** | Country/domain code lists and geo hierarchy | geo bootstrap, MDS attribute pack |
 | **Sample data** | Demo records; off in production | `load_sample_data`, profile images |
-| **Bulk data** | Volume/performance generation; off in production | `generate_fr_bulk_sample` |
-| **Test fixtures** | Created by and for the sanity e2e; never deleted | sanity pm/cm/data seed Jobs |
+| **Bulk data** | Volume/performance generation, run by hand; never in production | `performance-testing/seeding` |
 
 ---
 

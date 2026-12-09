@@ -6,7 +6,7 @@ name: Checks
 # ETH pack's sample animals (openg2p-data develop), the ones the Livestock Registry
 # loads, with Master Data's codes (test/test_sample_herds.py). Runs in parallel with
 # build-publish.yml; a split pin shows red in seconds instead of surfacing as a
-# broken sanity image three deploys later.
+# broken image three deploys later.
 
 on:
   push:

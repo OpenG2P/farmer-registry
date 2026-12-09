@@ -58,17 +58,9 @@ COPY docker/db-seed/load_sample_data.py /seed/load_sample_data.py
 COPY docker/db-seed/upload_images.py    /seed/upload_images.py
 RUN chmod +x /seed/load_sample_data.py /seed/upload_images.py
 
-# Analytics seed, distinct from the demo fixture above.
-#   seed-data/*.json + the inherited load_sample_data.py  -> the ~500-row smoke set
-#                                                            (dbSeed.loadSampleData)
-#   generate_fr_bulk_sample.py                            -> volume for the charts
-#                                                            (analytics.bulkSample)
-# Both write the same tables, so the generator refuses to run on a non-empty
-# register rather than colliding with the fixture. The reporting views are
-# farmer's own schema and ship here rather than in the base image.
-COPY docker/db-seed/generate_fr_bulk_sample.py /seed/generate_fr_bulk_sample.py
+# The reporting views are farmer's own schema and ship here rather than in the
+# base image.
 COPY docker/db-seed/reporting_views.sql        /seed/reporting_views.sql
 # What the platform's reporting generator cannot infer: which views are
 # hand-written, and which column names are organisations rather than people.
 COPY docker/db-seed/reporting.yaml            /seed/reporting.yaml
-RUN chmod +x /seed/generate_fr_bulk_sample.py

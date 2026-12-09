@@ -56,8 +56,8 @@ global:
   registryDBUserPasswordKey: '{{ .Release.Name }}-db-user'
 
   # Master Data API wiring, mirroring openg2p-registry's own defaults for the
-  # same reason as the database wiring above: the bulk-sample and
-  # reporting-views Jobs in templates/ read the geography from Master Data's
+  # same reason as the database wiring above: the reporting-views Job in
+  # templates/ reads the geography from Master Data's
   # API (never its database), authenticated with a client-credentials token as
   # this registry's own Keycloak client. IDENTICAL to the subchart's values —
   # drifting them would authenticate the Jobs differently from the services.
@@ -159,34 +159,12 @@ registry:
   # default already points at openg2p/openg2p-registry-bene-api), so it is
   # intentionally not overridden.
 
-  # ── Farmer e2e sanity suite (image built here; Set 2 field tests) ───────────
-  # The subchart ships the reference (Individual) sanity values; override them
-  # for the Farmer register. Behaviour toggles (runE2e/failOnError) keep the
-  # subchart defaults.
+  # The platform's sanity suite, from its own image: the smoke tier runs on
+  # every install/upgrade. Its e2e tier seeds and searches a reference-registry
+  # record, not a farmer, so it stays off here.
   sanity:
     enabled: true
-    image:
-      repository: openg2p/openg2p-farmer-registry-sanity-tests
-      tag: 0.0.0-develop
-    regType: Farmer
-    regRecordType: 'spdci-extensions-dci:Farmer'
-    # farmer functional_record_id of the injected sanity record (see
-    # test/sanity/sanity/fixtures.py).
-    searchText: SANITY-FARMER-0001
-    # Data scopes the sanity consent asks for, and scopes whose seeded values
-    # must not come back: names from the Farmer Registry's scope catalogue
-    # (farmer-extension .../meta_data/data-scopes/, GET /partner/data_scopes),
-    # prefixed with the consent data controller (farmer-registry.<name>).
-    # personal_details covers the seeded name and birth date; farmer_identifiers
-    # covers the seeded national ID.
-    dataScopes: "personal_details"
-    deniedScopes: "farmer_identifiers,contact"
-    # The Farmer register + the UI coordinates the change-request test edits
-    # (must match the farmer-extension seed metadata).
-    registerId: a1a4d25a-1cd4-4356-abac-985a0b3c6bcd
-    crTabId: "farmer_farmer_tab"
-    crSectionId: "farmer_farmer_personal_identification_section_01"
-
+    runE2e: false
 
   # ── Verifiable credentials (agent-issued farmer credential) ────────────────
   #
@@ -221,16 +199,14 @@ registry:
     # product. Set to false to remove it entirely.
     enabled: true
     vcIssuance:
-      # OFF by default, and it cannot sensibly be otherwise: issuance needs
-      # global.vcIssuer.did, which is environment-specific (it must equal the DID
-      # configured at Inji Certify install) and has no meaningful default. The
-      # chart deliberately FAILS the install if this is on with an empty DID,
-      # rather than registering credential configs that sign with a blank issuer.
-      #
-      # To turn issuance on: set global.vcIssuer.did, then set this true.
+      # ON: the issuer DID defaults to did:web:<certifyHostname>, the Inji
+      # Certify installed with commons-services (global.vcIssuer.did in the
+      # platform chart). It must equal the DID Certify signs with; the chart
+      # fails the install if this is on and the DID is blanked, rather than
+      # registering credential configs that sign with no issuer.
       enabled: true
       # The register credentials are issued from. Farmer records live in the
-      # Farmer register — same id the sanity suite uses.
+      # Farmer register.
       registerId: a1a4d25a-1cd4-4356-abac-985a0b3c6bcd
     # Checking a credential a citizen presents. Independent of issuance: unlike
     # issuance it needs no issuer DID and no per-registry configuration -- the
@@ -393,49 +369,22 @@ registry:
     enabled: true
 
 
-# ── Analytics: sample data, reporting views, dashboards ──────────────────────
-# Runs after the registry db-seed (hook weight 10) as 15 -> 20 -> 30.
+# ── Analytics: reporting views, dashboards ───────────────────────────────────
+# Runs after the registry db-seed (hook weight 10): the reporting views at 45,
+# then the dashboard bundle (49) and its import (50).
 #
 # There is deliberately no country setting here. Geography comes from whatever
 # the environment's Master Data Service holds — see geoSeed.countryPack in the
 # openg2p-master-data chart. Declaring a country in two charts is how registry
 # records end up pointing at places MDS has never heard of.
 analytics:
-  # Left empty on purpose: these jobs run in the registry db-seed image and
-  # inherit registry.dbSeed.image, whose tag CI rewrites to the built version.
+  # Left empty on purpose: the reporting-views Job runs in the registry db-seed
+  # image and inherits registry.dbSeed.image, whose tag CI rewrites to the built
+  # version.
   # Setting a tag here would pin it to a placeholder CI does not update.
   image:
     repository: ""
     tag: ""
-  # No dataDir: the sample generator and its distributions are farmer's own and are
-  # copied into /seed by the db-seed image. They used to be read from the shared
-  # openg2p-data clone at /openg2p-data, which is what let them drift out of step
-  # with the enums they write.
-
-  bulkSample:
-    # Bulk demo data — 100,000 invented farmers for load tests and to give the
-    # dashboards volume. OFF by default and never for production. Independent of
-    # reportingViews: the views and dashboards install either way, over whatever
-    # data the register holds. Opt-in from the Rancher form (Analytics group).
-    enabled: false
-    # ~250k individuals over ~62.5k households, sized against the DEFAULT geo
-    # pack (Kamuntu, 668 villages) so the deepest level averages ~90 households
-    # and its percentages are reportable rather than suppressed as unreliable.
-    #
-    # This is the one number to revisit when changing countryPack, because the
-    # denominator that matters is households *per leaf unit*, not the total. The
-    # previous 50k was sized for Ethiopia's 1,148 woredas and leaves roughly a
-    # dozen households each — enough for counts and rankings, too thin for rates,
-    # since one household then moves a percentage by ~8 points.
-    farmers: 100000
-    # Optional guard: fails the job if MDS holds a different country than this
-    # deployment expects. Not a selector — MDS remains the source of truth.
-    #
-    # This is the root unit's P-code, NOT the pack directory name: "XK" for
-    # Kamuntu (pack XKM), "ET" for Ethiopia (pack ETH). The two differ because a
-    # P-code is ISO alpha-2 while a pack is named by alpha-3, so setting "XKM"
-    # here would abort every run.
-    expectedCountry: ""
 
   reportingViews:
     enabled: true

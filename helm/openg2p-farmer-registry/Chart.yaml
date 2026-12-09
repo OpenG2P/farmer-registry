@@ -6,14 +6,14 @@ description: |
 
   This chart owns NO service templates. It declares openg2p-registry as a pinned
   dependency and supplies the farmer values overlay (variant identity, hostname,
-  the farmer-built images, seed toggles and the farmer sanity suite). Every
+  the farmer-built images and seed toggles). Every
   deployment, service, ingress, keycloak/iam wiring and the db-seed machinery
   come from the openg2p-registry subchart.
 
   It does own the ANALYTICS content, in templates/, because the reporting views
   and dashboards are written against the farmer schema:
 
-    analytics-jobs.yaml                bulk-sample + reporting-views Jobs
+    analytics-jobs.yaml                reporting-views Job
     reporting-views-refresh.yaml       CronJob refreshing the materialized views
     dashboard-bundle-configmap.yaml    ships fr-dashboards.zip to the platform's
                                        dashboards Job (registry.dashboards)
@@ -21,8 +21,7 @@ description: |
     _maps-content.tpl                  its name helper
     _mds-api-env.tpl                   Master Data API env (MDS_*) for the Jobs
 
-  Hook weights order these above the sanity suite (25), so rebuilding the views
-  cannot change what the sanity tests asserted against.
+  Hook weights order these above the sanity tests (25).
 type: application
 
 # Version handling:

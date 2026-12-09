@@ -18,9 +18,8 @@
 #   2. helm uninstall <release>            (registry workloads, services,
 #                                           helm-owned secrets & configmaps)
 #   3. Delete leftover Jobs + their Pods   (helm hook jobs like db-seed,
-#                                           keycloak-init, postgres-init, and the
-#                                           sanity jobs (pm-seed, data-seed, sanity)
-#                                           keep themselves around via
+#                                           keycloak-init, postgres-init and
+#                                           sanity keep themselves around via
 #                                           hook-delete-policy: before-hook-creation)
 #   4. Sweep leftover Secrets/ConfigMaps   (label: app.kubernetes.io/instance)
 #   5. Drop Postgres databases + roles     (via `kubectl exec` into
@@ -34,12 +33,9 @@
 #   8. Delete PVs still bound to those PVCs
 #      (typically `Released` PVs created with reclaimPolicy=Retain)
 #
-# NOT removed (by design): the sanity e2e seeds a SHARED, persistent test partner
-# into Partner Management (PARTNER_CM_SANITY: its key and its access policy for
-# this registry's data controller). Those live in PM's own database — not in this
-# registry's release or DBs — and are intentionally left in place:
-# PARTNER_CM_SANITY is shared with the other registries' and the Consent
-# Manager's sanity suites. Revoke the policy or disable the partner in PM if desired.
+# NOT removed: the sanity partner (PARTNER_CM_SANITY), its key and its access
+# policy that earlier versions seeded into Partner Management when their full
+# e2e sanity ran. Remove them in Partner Management if present.
 #
 # Refuses to start while a Helm operation on the release is still running
 # (status pending-install / pending-upgrade / pending-rollback, or a Rancher

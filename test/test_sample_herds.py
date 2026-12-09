@@ -89,18 +89,3 @@ def test_an_owner_master_data_does_not_hold_is_refused(pack):
     people, animals = pack
     with pytest.raises(loader.SampleDataError, match="not one of Master Data's sample people"):
         _herds(loader, [p for p in people if p["individual_id"] != animals[0]["owner_individual_id"]], animals)
-
-
-def test_bulk_livestock_uses_master_datas_codes():
-    """The bulk generator's invented herds also carry the lists' codes, not labels."""
-    if not PACK.is_dir():
-        pytest.skip("openg2p-data is not beside this repo (set OPENG2P_DATA_DIR)")
-    import ast
-
-    source = (REPO / "docker/db-seed/generate_fr_bulk_sample.py").read_text()
-    consts = {n.targets[0].id: ast.literal_eval(n.value) for n in ast.parse(source).body
-              if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
-              and n.targets[0].id in ("LIVESTOCK_TYPE", "LIVESTOCK_BREED", "LIVESTOCK_SYSTEM")}
-    assert {c for c, _ in consts["LIVESTOCK_TYPE"]} <= _codes("LIVESTOCK_TYPE")
-    assert set(consts["LIVESTOCK_BREED"]) <= _codes("LIVESTOCK_BREED")
-    assert {c for c, _ in consts["LIVESTOCK_SYSTEM"]} <= _codes("LIVESTOCK_SYSTEM")

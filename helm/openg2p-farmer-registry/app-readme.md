@@ -13,7 +13,7 @@ wiring, db-seed machinery and sanity suite unchanged.
 - **What to set:** the ingress host (`global.registryHostname`) and, for a real
   environment, the shared commons endpoints (Postgres, Keycloak, Consent/Partner
   Management, AWE, Audit) via the inherited `global.*` values.
-- **Sanity suite:** set `registry.sanity.runE2e=true` to run the full end-to-end
-  check (DCI search + change-request → AWE approval) after install.
+- **Sanity tests:** the platform's smoke tests run after every install and
+  upgrade.
 
 See the deployment docs at [docs.openg2p.org](https://docs.openg2p.org).

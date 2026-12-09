@@ -33,10 +33,9 @@ tree:
   farm_input:       {parent: land}
   membership:       {parent: farmer}
   household_member: {parent: household}
-  # BOTH, and not a mistake. A single Farmer Registry install carries scores
-  # hanging off both: the bulk generator attaches them to farmers and the sample
-  # loader to households — 5,671 and 6 respectively on a reference install. The
-  # generator emits a LEFT JOIN per candidate and a subject_entity column saying
+  # BOTH, and not a mistake. A Farmer Registry install can carry scores hanging
+  # off both farmers and households (the sample loader attaches them to
+  # households). The generator emits a LEFT JOIN per candidate and a subject_entity column saying
   # which one matched, so neither set is lost. Naming only one silently stripped
   # the parent and the geography from every row of the other.
   score:            {parent: [farmer, household]}

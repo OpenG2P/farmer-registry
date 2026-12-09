@@ -1,121 +1,33 @@
 {{/*
-farmer-registry analytics install chain: bulk sample -> reporting views.
+farmer-registry analytics install chain: reporting views.
 
 These live in farmer's umbrella chart rather than the openg2p-registry subchart
-because they are FR-specific: the sample generator targets farmer's schema, the
-reporting views are farmer's, and the dashboards are built over those views.
+because they are FR-specific: the reporting views are farmer's, and the
+dashboards are built over those views.
 
 Ordering, by hook weight:
     5   MDS geo seed            (openg2p-master-data chart)
     10  registry db-seed        (openg2p-registry subchart — fixtures, templates)
     19  iam-register-payload    (subchart)
     20  iam-register            (subchart)
-    25  sanity suite            (subchart)
-    40  bulk sample             here
+    25  sanity smoke tests      (subchart)
     45  reporting views         here
     49  dashboard bundle        dashboard-bundle-configmap.yaml
     50  dashboard import        (subchart, registry.dashboards)
 
-The analytics chain sits above 25 deliberately: the sanity suite asserts against
-the seeded fixture, and dropping 50k generated records in underneath it would
-change what it is checking.
-
 Geography is NOT declared here. It comes from whatever the environment's Master
 Data Service holds — see geoSeed.countryPack in the openg2p-master-data chart.
-The bulk-sample job below refuses to run against an empty MDS rather than
-silently producing records that point nowhere.
 */}}
 {{- $ctx := . }}
 {{- $pg := tpl .Values.global.postgresqlHost $ }}
 {{/* These jobs run inside the registry's db-seed image — the same one that
-     carries /seed, including farmer's own generator and views. Inherit its coordinates rather
+     carries /seed, including farmer's own views. Inherit its coordinates rather
      than declaring a second image: CI rewrites .registry.dbSeed.image.tag to
      the freshly built version and knows nothing about an analytics-specific
      path, so a separate tag here silently stays at the placeholder and the
      pod ends up in ErrImagePull. */}}
 {{- $seedRepo := .Values.analytics.image.repository | default .Values.registry.dbSeed.image.repository }}
 {{- $seedTag := .Values.analytics.image.tag | default .Values.registry.dbSeed.image.tag }}
-
-{{- if .Values.analytics.bulkSample.enabled }}
----
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: {{ .Release.Name }}-fr-bulk-sample
-  labels:
-    app.kubernetes.io/name: fr-bulk-sample
-    app.kubernetes.io/instance: {{ .Release.Name }}
-    app.kubernetes.io/managed-by: {{ .Release.Service }}
-  annotations:
-    helm.sh/hook: post-install,post-upgrade
-    helm.sh/hook-weight: "40"
-    helm.sh/hook-delete-policy: before-hook-creation
-spec:
-  backoffLimit: 0 # a half-written load must be purged, not blindly retried
-  template:
-    spec:
-      restartPolicy: Never
-      initContainers:
-        {{/* Fail loudly on empty geography. Seeding a registry against an MDS
-             that has not been populated yet produces records whose geo points
-             at nothing, and nothing downstream notices until a map is blank. */}}
-        - name: require-mds-geo
-          image: {{ $seedRepo }}:{{ $seedTag }}
-          command:
-            - python3
-            - /seed/mds_client.py
-            - wait-geo
-            - --timeout
-            - "300"
-          env:
-            {{- include "fr.mdsApiEnv" $ | nindent 12 }}
-      containers:
-        - name: bulk-sample
-          image: {{ $seedRepo }}:{{ $seedTag }}
-          command:
-            {{/* The generator is farmer's own and is copied into /seed by this
-                 repo's db-seed image, alongside reporting_views.sql: it writes
-                 farmer's extension tables and draws from farmer's enums, so it
-                 versions with the schema it targets.
-
-                 This is the ANALYTICS seed, distinct from the ~500-row demo
-                 fixture that dbSeed.loadSampleData ingests. That one is a
-                 smoke-test set with hand-written ids; this one generates at
-                 scale so a distribution is legible in a chart. They write the
-                 same tables, so the generator refuses to run on a non-empty
-                 register rather than colliding with it.
-
-                 The counterpart marginals file NSR passes (--distributions) has
-                 no equivalent here: farmer's weightings live in the generator,
-                 keyed to the enums they draw from. */}}
-            - python
-            - /seed/generate_fr_bulk_sample.py
-            - --farmers
-            - {{ .Values.analytics.bulkSample.farmers | quote }}
-            {{- if .Values.analytics.bulkSample.expectedCountry }}
-            {{/* A guard, not a selector: errors if the environment's MDS holds a
-                 different country than this deployment expects. */}}
-            - --expect-country
-            - {{ .Values.analytics.bulkSample.expectedCountry | quote }}
-            {{- end }}
-          env:
-            - name: PGHOST
-              value: {{ $pg | quote }}
-            - name: PGPORT
-              value: {{ .Values.global.registryDBPort | default 5432 | quote }}
-            - name: FR_DB
-              value: {{ tpl .Values.global.registryDB $ | quote }}
-            - name: PGUSER
-              value: {{ tpl .Values.global.registryDBUser $ | quote }}
-            - name: PGPASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ tpl .Values.global.registryDBSecret $ | quote }}
-                  key: {{ tpl .Values.global.registryDBUserPasswordKey $ | quote }}
-            {{- /* The geography is read from Master Data's API, not its database. */}}
-            {{- include "fr.mdsApiEnv" $ | nindent 12 }}
-          resources: {{- toYaml .Values.analytics.resources | nindent 12 }}
-{{- end }}
 
 {{- if .Values.analytics.reportingViews.enabled }}
 ---
