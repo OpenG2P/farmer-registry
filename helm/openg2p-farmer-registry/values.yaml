@@ -159,12 +159,11 @@ registry:
   # default already points at openg2p/openg2p-registry-bene-api), so it is
   # intentionally not overridden.
 
-  # The platform's sanity suite, from its own image: the smoke tier runs on
-  # every install/upgrade. Its e2e tier seeds and searches a reference-registry
-  # record, not a farmer, so it stays off here.
+  # The platform's smoke checks, from its own image, on every install/upgrade:
+  # the partner API is live and serves DCI search, and the Agent Portal API is live
+  # and refuses an unauthenticated issuance.
   sanity:
     enabled: true
-    runE2e: false
 
   # ── Verifiable credentials (agent-issued farmer credential) ────────────────
   #

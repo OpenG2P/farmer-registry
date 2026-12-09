@@ -54,13 +54,13 @@ Outside db-seed, later in the same Helm hook chain:
 
 | Weight | Job | Classification |
 |---|---|---|
-| 11–13 | ~~`sanity-pm-seed` (partner key + access policy), `sanity-data-seed`~~ *(the platform's e2e tier; off in the Farmer Registry)* | **Test fixtures** |
+| 11–13 | ~~`sanity-pm-seed` (partner key + access policy), `sanity-data-seed`~~ *(the platform's e2e tier, since removed)* | **Test fixtures** |
 | 40 | ~~`bulk-sample`~~ *(removed)* | **Bulk data** (100,000 farmers) |
 | 45 | `reporting-views` | **Configuration** (views the dashboards read) |
 | 50 | `dashboards` | **Configuration** (Superset import) |
 
 **Only steps 3 and 4 are seeding** (the bulk data was too, before it was
-removed; the sanity fixtures are the platform's e2e tier, off here). Step 1 in particular
+removed, and so were the sanity fixtures with the platform's e2e tier). Step 1 in particular
 is not optional in any environment — the registry cannot function without it.
 
 ---
