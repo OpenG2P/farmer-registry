@@ -11,7 +11,7 @@
 # the openg2p-registry chart dependency pinned in helm/openg2p-farmer-registry/Chart.yaml.
 #
 # Build context = repo root (so farmer-extension/ is reachable).
-ARG RP_VERSION=1.3.0-rc.892
+ARG RP_VERSION=1.3.0-rc.893
 FROM openg2p/openg2p-registry-staff-api:${RP_VERSION}
 
 # Option C: select farmer's domain model (coexists with the base image's
