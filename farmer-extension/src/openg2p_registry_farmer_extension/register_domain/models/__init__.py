@@ -21,6 +21,5 @@ from .enums import (
     FarmingTypeEnum,
     LivestockSystemEnum,
     FarmerClusterRoleEnum,
-    RelationshipToTheHeadEnum,
-    RidStatusEnum,
+    RelationshipToTheHeadEnum
 )

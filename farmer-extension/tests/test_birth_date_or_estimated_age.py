@@ -35,9 +35,13 @@ class BirthDateOrEstimatedAgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(record["birth_date"], "1980-05-17")
         self.assertIsNone(record["estimated_age"])
 
-    async def test_neither_is_still_refused(self):
-        with self.assertRaises(Exception):
-            await self.service.validate_domain_attributes([{"birth_date": None, "estimated_age": None}])
+    async def test_neither_is_accepted(self):
+        # Neither is mandatory (G2P-5951): a change request that does not touch
+        # them, or a farmer whose age is unknown, saves without either.
+        record = {"birth_date": None, "estimated_age": None}
+        await self.service.validate_domain_attributes([record])
+        self.assertIsNone(record["birth_date"])
+        self.assertIsNone(record["estimated_age"])
 
     async def test_an_unreadable_birth_date_does_not_drop_the_age(self):
         record = {"birth_date": "not a date", "estimated_age": 45}

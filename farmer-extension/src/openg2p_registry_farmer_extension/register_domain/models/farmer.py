@@ -7,7 +7,7 @@ from openg2p_registry_core.models import (
     G2PPersonHistory, G2PGeoHistory
 )
 from ..services import G2PRegisterDomainServiceFarmer
-from .enums import SourceOfIncomeEnum, EducationalLevelEnum, HouseholdRegistrationStatusEnum, RidStatusEnum
+from .enums import SourceOfIncomeEnum, EducationalLevelEnum, HouseholdRegistrationStatusEnum
 
 
 class G2PFarmer:
@@ -26,11 +26,8 @@ class G2PFarmer:
     # the Crop Sown Registry. JSONB list, the same shape RP uses for its own
     # multi-valued fields (phone_numbers, emails).
     main_crops: Mapped[list] = mapped_column(JSONB, nullable=True)
-    # National ID number is foundational_id (G2PPerson). These fields are the
-    # yes/no, the RID used when there is no National ID, and that RID's status.
+    # National ID number is foundational_id (G2PPerson). has_national_id is the yes/no.
     has_national_id: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-    rid: Mapped[str | None] = mapped_column(String, nullable=True)
-    rid_status: Mapped[RidStatusEnum | None] = mapped_column(String, nullable=True)
     is_head: Mapped[bool] = mapped_column(Boolean, nullable=True)
 
 
