@@ -102,6 +102,7 @@ VALUES
     "change": "Change",
     "chooseFile": "Choose a File",
     "chooseFiles": "Choose Files",
+    "clear": "Clear",
     "clearAll": "Clear All",
     "clickToAdd": "Click \"{label}\" to add one.",
     "clickToAddRow": "Click To Add Row",
