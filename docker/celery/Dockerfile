@@ -7,7 +7,7 @@
 # runs as worker or beat, selected at runtime via CELERY_APP.
 #
 # Build context = repo root (so farmer-extension/ is reachable).
-ARG RP_VERSION=1.3.0-rc.910
+ARG RP_VERSION=1.3.0-rc.917
 FROM openg2p/openg2p-registry-celery:${RP_VERSION}
 
 # Option C: select farmer's domain model (coexists with the base image's
