@@ -26,7 +26,7 @@
 #
 # Build context = repo root (so farmer-extension/ and docker/db-seed/ are both
 # reachable).
-ARG RP_VERSION=1.3.0-rc.917
+ARG RP_VERSION=1.3.0
 FROM openg2p/openg2p-registry-db-seed:${RP_VERSION}
 
 # The sample herds are the country pack's sample animals (openg2p-data
@@ -34,7 +34,7 @@ FROM openg2p/openg2p-registry-db-seed:${RP_VERSION}
 # The base image carries openg2p-data from when it was built; it is fetched
 # again here so the samples are those of this build.
 ARG OPENG2P_DATA_REPO=https://github.com/openg2p/openg2p-data.git
-ARG OPENG2P_DATA_BRANCH=develop
+ARG OPENG2P_DATA_BRANCH=1.0.0
 RUN rm -rf /openg2p-data && mkdir -p /openg2p-data && cd /openg2p-data \
     && git init -q \
     && git remote add origin ${OPENG2P_DATA_REPO} \
