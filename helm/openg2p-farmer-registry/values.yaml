@@ -19,6 +19,14 @@ global:
   # Ingress host for this registry. Overrides the subchart's generic default.
   registryHostname: '{{ .Release.Name }}.{{ .Release.Namespace }}.openg2p.org'
 
+  # In-cluster object store. s3* is what registry 1.3 reads. minio* remains
+  # so a pinned older subchart, whose default host is still the old MinIO
+  # service, keeps dialing Garage.
+  s3ServiceName: commons-garage
+  s3Port: "3900"
+  s3Secret: commons-s3
+  s3Secure: false
+
 # ── openg2p-registry subchart overrides ───────────────────────────────────────
 registry:
   
@@ -26,7 +34,7 @@ registry:
   staffUi:
     image:
       repository: openg2p/openg2p-farmer-registry-staff-ui
-      tag: 1.2.2
+      tag: 1.2.4-rc.894
 
   # Farmer-built images (each FROM the matching openg2p-registry base image).
   # CI rewrites these tags to the freshly built farmer version (lockstep); the
@@ -34,19 +42,19 @@ registry:
   staffApi:
     image:
       repository: openg2p/openg2p-farmer-registry-staff-api
-      tag: 1.2.2
+      tag: 1.2.4-rc.894
   partnerApi:
     image:
       repository: openg2p/openg2p-farmer-registry-partner-api
-      tag: 1.2.2
+      tag: 1.2.4-rc.894
   celeryWorker:
     image:
       repository: openg2p/openg2p-farmer-registry-celery
-      tag: 1.2.2
+      tag: 1.2.4-rc.894
   celeryBeat:
     image:
       repository: openg2p/openg2p-farmer-registry-celery
-      tag: 1.2.2
+      tag: 1.2.4-rc.894
     envVars:
       # TEMPORARY OVERRIDE of the platform chart default, pending the upstream fix.
       # -Q celery is required, not cosmetic. This pod runs the scheduler AND the worker
@@ -63,7 +71,7 @@ registry:
   dbSeed:
     image:
       repository: openg2p/openg2p-farmer-registry-db-seed
-      tag: 1.2.2
+      tag: 1.2.4-rc.894
     # The subchart defaults these OFF (minimal reference registry). Farmer ships
     # demo records/geo/images, so turn the db-seed loaders on. NB these are
     # `dbSeed.*`, not `global.*` — the db-seed Job reads .Values.dbSeed.load*
@@ -119,7 +127,7 @@ registry:
     enabled: true
     image:
       repository: openg2p/openg2p-farmer-registry-sanity-tests
-      tag: 1.2.2
+      tag: 1.2.4-rc.894
     regType: Farmer
     regRecordType: 'spdci-extensions-dci:Farmer'
     # farmer functional_record_id of the injected sanity record (see
